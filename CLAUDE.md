@@ -34,6 +34,8 @@ bfd4r.rb            the entry point: requires the whole library
 bfd/control.rb      BFD::Control, the packet of RFC 5880 4.1
 bfd/auth.rb         BFD::Auth: the registry of Authentication Sections
 bfd/auth/           Password (4.2), Md5 and Sha1 (4.3, 4.4), Unknown
+bfd/capture/field.rb  BFD::Capture: a packet capture's fields, which
+                    Control#to_capture and each section's give
 bfd/validation.rb   BFD::Validation: the receive rules of RFC 5880 6.8.6
                     and RFC 5881 5, and the receive policies
 bfd/session.rb      BFD::Session: the state machine and timers of RFC 5880

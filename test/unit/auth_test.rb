@@ -23,12 +23,14 @@
 require 'test/unit'
 require 'bfd/control'
 require_relative '../support/pcap'
+require_relative '../support/capture_check'
 
 # test/fixtures/auth-*.pcap: two BIRD 2.0.12 on a Docker bridge on
 # ospflab, 2026-11-20, one capture per authentication type, each with
 # password "secret" as key 7. tcpdump 4.99.6 read them as below.
 class Auth_Test < Test::Unit::TestCase
   include BFD
+  include CaptureCheck
 
   KEY = 'secret'
   CAPTURES = {
@@ -188,5 +190,41 @@ class Auth_Test < Test::Unit::TestCase
                  Control.new(wire(PASSWORD_DOWN)).auth.to_s
     md5 = Control.new(CAPTURES[:keyed_md5].first.payload).auth.to_s
     assert_match(/\AAuthentication: Keyed MD5 \(2\), length: 24, Auth Key ID: 7, Sequence Number: 0x\h{8}, Digest: \h{32}\z/, md5)
+  end
+
+  # to_capture, for a packet capture.
+
+  def test_to_capture_reads_every_captured_section
+    CAPTURES.each_value do |packets|
+      packets.each { |pk| assert_capture_reads(pk.payload, Control.new(pk.payload).to_capture(42), 42) }
+    end
+  end
+
+  def test_to_capture_of_each_section
+    want = {
+      simple_password: ['Simple Password', ['auth type', 'auth len', 'auth key ID', 'password']],
+      keyed_md5: ['Keyed MD5', ['auth type', 'auth len', 'auth key ID', 'reserved', 'sequence number', 'digest']],
+      meticulous_keyed_md5: ['Meticulous Keyed MD5', ['auth type', 'auth len', 'auth key ID', 'reserved', 'sequence number', 'digest']],
+      keyed_sha1: ['Keyed SHA1', ['auth type', 'auth len', 'auth key ID', 'reserved', 'sequence number', 'hash']],
+      meticulous_keyed_sha1: ['Meticulous Keyed SHA1', ['auth type', 'auth len', 'auth key ID', 'reserved', 'sequence number', 'hash']]
+    }
+    CAPTURES.each do |type, packets|
+      auth = Control.new(packets.first.payload).to_capture[:children].last
+      assert_equal ['authentication', want[type][0], 24], [auth[:name], auth[:show], auth[:offset]], type
+      assert_equal want[type][1], auth[:children].map { _1[:name] }, type
+    end
+    password = Control.new(wire(PASSWORD_DOWN)).to_capture[:children].last[:children].last
+    assert_equal ['736563726574', 'secret'], password.values_at(:value, :show)
+  end
+
+  def test_to_capture_of_sections_kept_whole
+    ['20440320' + '00' * 20 + '0904aabb' + 'cc', '2044031e' + '00' * 20 + '0406070000ff',
+     '2044031c' + '00' * 20 + '01ff0761', '2044031a' + '00' * 20 + '0902'].each do |hex|
+      c = Control.new(wire(hex))
+      assert_capture_reads(c.encode, c.to_capture)
+    end
+    auth = Control.new(wire('2044031e' + '00' * 20 + '0406070000ff')).to_capture[:children].last
+    assert_equal ['keyed sha1, unread', 'keyed sha1, unread (4)'], [auth[:show], auth[:children].first[:show]]
+    assert_equal 'unknown (9)', Control.new(wire('2044031a' + '00' * 20 + '0902')).to_capture[:children].last[:children].first[:show]
   end
 end

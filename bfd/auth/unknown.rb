@@ -61,6 +61,14 @@ module BFD
         format('Authentication: type %s, length: %d, data %s', @auth_type, auth_len, @data.unpack1('H*'))
       end
 
+      def capture_label
+        Auth::TYPES.key(@auth_type) ? "#{type_name.to_s.tr('_', ' ')}, unread" : 'unknown'
+      end
+
+      def capture_body(offset)
+        @data.empty? ? [] : [Capture.field('data', offset + 2, @data.bytesize, Capture.hex(@data))]
+      end
+
       private
 
       def parse(octets)

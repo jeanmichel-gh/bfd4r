@@ -23,6 +23,7 @@
 require 'test/unit'
 require 'bfd/control'
 require_relative '../support/pcap'
+require_relative '../support/capture_check'
 
 # test/fixtures/frr-bird.pcap: FRR 10.2.1's bfdd (10.99.0.10) and BIRD
 # 2.0.12 (10.99.0.11) on a Docker bridge on ospflab, 2026-11-20, 300 ms
@@ -30,6 +31,7 @@ require_relative '../support/pcap'
 # it holds every state, a Poll and a Final.
 class Control_Test < Test::Unit::TestCase
   include BFD
+  include CaptureCheck
 
   FRR_BIRD = Pcap.bfd('test/fixtures/frr-bird.pcap')
 
@@ -229,5 +231,38 @@ class Control_Test < Test::Unit::TestCase
     }.each do |fields, line|
       assert_equal "BFDv1, Control, State Up, #{line}", Control.new({ state: :up }.merge(fields)).to_s[/.*length: \d+/]
     end
+  end
+
+  # to_capture, for a packet capture.
+
+  def test_to_capture_reads_every_captured_packet
+    FRR_BIRD.each { |pk| assert_capture_reads(pk.payload, Control.new(pk.payload).to_capture(42), 42) }
+  end
+
+  def test_to_capture_of_birds_down
+    top = Control.new(wire(BIRD_DOWN)).to_capture
+    assert_equal ['BFD Control', 'State Down, my 0x39554fea, your 0x2a99c705'], [top[:name], top[:show]]
+    shown = top[:children].to_h { [_1[:name], _1[:show]] }
+    assert_equal({ 'version' => '1', 'diag' => '3 neighbor signaled session down', 'state' => 'Down',
+                   'flags' => 'Poll', 'detect mult' => '3', 'length' => '24',
+                   'my discriminator' => '0x39554fea', 'your discriminator' => '0x2a99c705',
+                   'desired min TX interval' => '1000000 us (1000 ms)',
+                   'required min RX interval' => '300000 us (300 ms)',
+                   'required min echo RX interval' => '0 us (0 ms)' }, shown)
+    assert_equal %w[Poll], leaves(top[:children][3]).select { _1[:value] == 1 }.map { _1[:name] }
+  end
+
+  # A packet that lies shows the lie: the Length, the A bit and the
+  # version as they came, and what follows as the trailer.
+  def test_to_capture_shows_what_a_lying_packet_says
+    [Control.new(state: :up, my_discr: 7, version: 2, multipoint: true, length: 23),
+     Control.new(state: :up, my_discr: 7, auth_present: true, trailer: "\x01\x02".b),
+     Control.new(wire('20440318' + '00' * 20 + '01'))].each do |c|
+      assert_capture_reads(c.encode, c.to_capture)
+    end
+    top = Control.new(state: :up, version: 2, length: 23, auth_present: true, trailer: "\x01".b).to_capture
+    shown = top[:children].to_h { [_1[:name], _1[:show]] }
+    assert_equal ['2', '23', 'Authentication Present'], shown.values_at('version', 'length', 'flags')
+    assert_equal '01', top[:children].last[:value]
   end
 end
