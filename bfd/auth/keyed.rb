@@ -114,6 +114,20 @@ module BFD
         nil
       end
 
+      def capture_label
+        self.class::LABEL[@meticulous ? 1 : 0]
+      end
+
+      # RFC 5880 4.3 and 4.4: Auth Key ID, Reserved, Sequence Number, then
+      # the digest (MD5) or hash (SHA1).
+      def capture_body(offset)
+        f = Capture.method(:field)
+        [f.('auth key ID', offset + 2, 1, @key_id, @key_id.to_s),
+         f.('reserved', offset + 3, 1, @reserved, @reserved.to_s),
+         f.('sequence number', offset + 4, 4, @sequence, format('0x%08x', @sequence)),
+         f.(self.class::DIGEST_WORD.downcase, offset + HEADER, @digest.bytesize, Capture.hex(@digest))]
+      end
+
       private
 
       def parse(octets)

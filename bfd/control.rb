@@ -21,6 +21,7 @@
 #++
 
 require 'bfd/auth'
+require 'bfd/capture/field'
 
 module BFD
   # The BFD Control packet, RFC 5880 section 4.1: the 24-octet Mandatory
@@ -178,6 +179,40 @@ module BFD
       format('BFDv%d, Control, State %s, Flags: [%s], length: %d, my 0x%08x, your 0x%08x',
              @version, STATE_NAMES[@state], flags.empty? ? 'none' : flags.join(', '),
              encode.bytesize, @my_discr, @your_discr)
+    end
+
+    # The packet's fields for a packet capture (BFD::Capture), offset
+    # octets into the frame: one "BFD Control" field, its children the
+    # fields of RFC 5880 4.1 in wire order, then the Authentication
+    # Section and any trailer. Each field shows what the wire holds, so a
+    # packet that lies about its Length or its A bit shows the lie.
+    def to_capture(offset = 0)
+      o = offset
+      f = Capture.method(:field)
+      b1 = (@state << 6) | FLAGS.sum { |name, bit| flag?(name) ? bit : 0 }
+      flags = FLAGS.map { |name, bit| f.(FLAG_NAMES[name], o + 1, 1, flag?(name) ? 1 : 0, flag?(name) ? '1' : '0', mask: bit) }
+      set = FLAGS.keys.select { flag?(_1) }.map { FLAG_NAMES[_1] }
+      kids = [
+        f.('version', o, 1, @version, @version.to_s, mask: 0xe0),
+        f.('diag', o, 1, @diag, "#{@diag} #{diag_name.to_s.tr('_', ' ')}", mask: 0x1f),
+        f.('state', o + 1, 1, @state, STATE_NAMES[@state], mask: 0xc0),
+        f.('flags', o + 1, 1, b1 & 0x3f, set.empty? ? 'none' : set.join(', '), mask: 0x3f, children: flags),
+        f.('detect mult', o + 2, 1, @detect_mult, @detect_mult.to_s),
+        f.('length', o + 3, 1, length, length.to_s),
+        f.('my discriminator', o + 4, 4, @my_discr, format('0x%08x', @my_discr)),
+        f.('your discriminator', o + 8, 4, @your_discr, format('0x%08x', @your_discr)),
+        f.('desired min TX interval', o + 12, 4, @desired_min_tx, Capture.interval(@desired_min_tx)),
+        f.('required min RX interval', o + 16, 4, @required_min_rx, Capture.interval(@required_min_rx)),
+        f.('required min echo RX interval', o + 20, 4, @required_min_echo_rx, Capture.interval(@required_min_echo_rx))
+      ]
+      at = o + SIZE
+      if @auth
+        kids << @auth.to_capture(at)
+        at += @auth.encode.bytesize
+      end
+      kids << f.('trailer', at, @trailer.bytesize, Capture.hex(@trailer)) unless @trailer.empty?
+      f.('BFD Control', o, encode.bytesize, nil,
+         format('State %s, my 0x%08x, your 0x%08x', STATE_NAMES[@state], @my_discr, @your_discr), children: kids)
     end
 
     # tcpdump's words for the states and flags, from its output.

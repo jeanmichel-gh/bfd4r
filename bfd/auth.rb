@@ -20,6 +20,8 @@
 # along with BFD4R.  If not, see <http://www.gnu.org/licenses/>.
 #++
 
+require 'bfd/capture/field'
+
 module BFD
   # The Authentication Section of a Control packet, RFC 5880 4.1 to 4.4:
   #
@@ -99,6 +101,16 @@ module BFD
 
       def type_name
         Auth.type_name(auth_type)
+      end
+
+      # The section's fields for a packet capture (BFD::Capture), offset
+      # octets into the frame: Auth Type and Auth Len as they came (RFC
+      # 5880 4.1), then the type's own fields, from capture_body.
+      def to_capture(offset = 0)
+        f = Capture.method(:field)
+        kids = [f.('auth type', offset, 1, auth_type, "#{capture_label} (#{auth_type})"),
+                f.('auth len', offset + 1, 1, auth_len, auth_len.to_s)] + capture_body(offset)
+        f.('authentication', offset, encode.bytesize, nil, capture_label, children: kids)
       end
 
       private

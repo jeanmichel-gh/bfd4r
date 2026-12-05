@@ -71,6 +71,26 @@ BFD::Control.new(detect_mult: 256) rescue $!.class   # => ArgumentError
 A packet read from the wire keeps every bit and writes it back,
 octets after its Authentication Section included, as the trailer.
 
+## Packet captures
+
+`to_capture` gives the fields a packet capture shows, beside `to_s`
+and `to_hash`: one "BFD Control" field, its children the fields of RFC
+5880 4.1 in wire order, then the Authentication Section and any
+trailer. Each field has its offset in the frame, given as where the
+packet starts, its length, its value as the wire holds it, the text
+shown and, for a field that is not whole octets, its mask.
+`bfd4r-capture` and routescope's packet pane read them.
+
+```ruby
+top = up.to_capture(42)
+top[:children].map { _1[:name] }.first(5)   # => ['version', 'diag', 'state', 'flags', 'detect mult']
+top[:children][2]   # => { name: 'state', offset: 43, length: 1, value: 3, show: 'Up', mask: 0xc0 }
+top[:children][8][:show]   # => '300000 us (300 ms)'
+```
+
+A packet that lies shows what it says: `bad.to_capture` has Length 23
+and version 2.
+
 ## Authentication
 
 A section is a hash under `auth:`, with its `type`. Md5 and Sha1 carry

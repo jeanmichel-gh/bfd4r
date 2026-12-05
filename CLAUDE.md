@@ -34,6 +34,12 @@ bfd4r.rb            the entry point: requires the whole library
 bfd/control.rb      BFD::Control, the packet of RFC 5880 4.1
 bfd/auth.rb         BFD::Auth: the registry of Authentication Sections
 bfd/auth/           Password (4.2), Md5 and Sha1 (4.3, 4.4), Unknown
+bfd/capture/field.rb  BFD::Capture: a packet capture's fields, which
+                    Control#to_capture and each section's give
+bfd/capture/        pcap.rb, the pcap reader; frame.rb, a frame's layers
+                    down to BFD
+bfd/capture.rb      bfd4r-capture: tcpdump, then one JSON line a packet
+                    (docs/capture.md); not loaded by bfd4r.rb
 bfd/validation.rb   BFD::Validation: the receive rules of RFC 5880 6.8.6
                     and RFC 5881 5, and the receive policies
 bfd/session.rb      BFD::Session: the state machine and timers of RFC 5880
@@ -58,8 +64,9 @@ bfd/client.rb       BFD::Client, what isisd, ospfd and bgp4rd ask bfdd4r
 bfd/sim/            bfd4r-sim: the injector, its HTTP API, its file and
                     the program (docs/sim.md)
 bfd/logging.rb      log lines to a callable, without Ruby's Logger
-exe/                bfdd4r, bfd4r-cli, bfd4r-sim; with-bfdd4r, the router
-                    images' entrypoint
+exe/                bfdd4r, bfd4r-cli, bfd4r-sim, bfd4r-capture;
+                    with-bfdd4r, the router images' entrypoint
+Dockerfile          bfd4r-capture's image; its test target runs the unit tier
 test/unit/          the unit tier: one test file per source file
 test/unit/docs/     tests that hold docs/ to the code
 test/interop/       the interop tier: bfdd4r against FRR's bfdd and BIRD in
@@ -73,7 +80,7 @@ test/functional/    the functional tier: our session against each
 test/support/       pcap.rb, which reads the fixtures; pair.rb, two
                     sessions joined on a manual clock
 test/fixtures/      captures of FRR's bfdd and BIRD, below
-docs/               building-objects.md, daemon.md, sim.md, timing.md
+docs/               building-objects.md, capture.md, daemon.md, sim.md, timing.md
 ```
 
 ## Conventions

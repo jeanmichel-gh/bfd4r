@@ -89,6 +89,16 @@ module BFD
         nil
       end
 
+      def capture_label
+        'Simple Password'
+      end
+
+      # RFC 5880 4.2: Auth Key ID, then the password.
+      def capture_body(offset)
+        [Capture.field('auth key ID', offset + 2, 1, @key_id, @key_id.to_s),
+         Capture.field('password', offset + HEADER, @password.bytesize, Capture.hex(@password), @password.dump[1..-2])]
+      end
+
       private
 
       def parse(octets)
