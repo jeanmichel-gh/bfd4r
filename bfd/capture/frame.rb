@@ -54,6 +54,9 @@ module BFD
         run(link)
       end
 
+      # A UDP datagram to a BFD port was found, whole or cut short.
+      def bfd? = !@kind.nil?
+
       def to_h
         { summary: @summary || 'not BFD', length: @b.bytesize, fields: @fields, errors: @errors }
       end
@@ -113,8 +116,16 @@ module BFD
 
         kids = [num('packet type', 0, 2), num('link type', 2, 2), num('address length', 4, 2),
                 f('address', 6, 8, hex(6, 8)), num('protocol', 14, 2, format('0x%04x', u16(14)))]
-        @fields << f('Linux cooked capture', 0, 16, nil, nil, children: kids)
-        [u16(14), 16]
+        # On any, tcpdump puts back a tag the kernel took off: protocol
+        # 0x8100, then the tag's TCI and the EtherType it carries.
+        off = 14
+        while [0x8100, 0x88a8].include?(u16(off)) && room?(off + 2, 4, 'VLAN tag')
+          kids << f('VLAN tag', off + 2, 2, hex(off + 2, 2), "VLAN #{u16(off + 2) & 0x0fff}")
+          kids << num('ethertype', off + 4, 2, format('0x%04x', u16(off + 4)))
+          off += 4
+        end
+        @fields << f('Linux cooked capture', 0, off + 2, nil, nil, children: kids)
+        [u16(off), off + 2]
       end
 
       # ---- IPv4 (RFC 791) and IPv6 (RFC 8200). Each returns where the
@@ -183,6 +194,7 @@ module BFD
         sport = u16(off)
         dport = u16(off + 2)
         kind = PORTS[dport]
+        @kind = kind
         kids = [num('source port', off, 2), num('destination port', off + 2, 2, kind ? "#{dport} BFD #{kind}" : dport.to_s),
                 num('length', off + 4, 2), num('checksum', off + 6, 2, format('0x%04x', u16(off + 6)))]
         @fields << f('UDP', off, 8, nil, "#{sport} > #{dport}", children: kids)

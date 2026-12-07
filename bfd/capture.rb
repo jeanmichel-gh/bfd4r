@@ -42,7 +42,17 @@ module BFD
   # Not loaded by bfd4r.rb: the daemon has no use for it.
   module Capture
     # RFC 5881 4: Control 3784, Echo 3785; RFC 5883 5: multihop 4784.
-    FILTER = 'udp port 3784 or udp port 4784 or udp port 3785'
+    PORTS = 'udp port 3784 or udp port 4784 or udp port 3785'
+    # On an interface: untagged, one VLAN tag, or QinQ's two. `udp port`
+    # alone reads the EtherType at octet 12, so it dropped a tag written
+    # in the frame; a tag the kernel took off passed. Measured with
+    # tcpdump 4.99.5 and libpcap 1.10.5.
+    FILTER = "#{PORTS} or (vlan and (#{PORTS} or (vlan and (#{PORTS}))))"
+    # On any, in Linux cooked v1, tcpdump refuses `vlan`, and a frame sent
+    # with its tag written in passed no protocol test, but passed `not (ip
+    # or ip6)`. So what is not IP comes through, and the helper drops what
+    # is not BFD.
+    FILTER_ANY = "#{PORTS} or not (ip or ip6)"
 
     module_function
 
@@ -50,23 +60,31 @@ module BFD
     # image as IMAGE capture -i IFACE.
     def run(argv, out: $stdout)
       argv = argv.drop(1) if argv.first == 'capture'
-      opts = { interface: 'eth0', filter: FILTER, count: nil, file: nil }
+      opts = { interface: 'eth0', filter: nil, count: nil, file: nil }
       OptionParser.new do |o|
         o.banner = 'usage: bfd4r-capture [-i IFACE] [-r FILE] [-f FILTER] [-c N]'
         o.on('-i', '--interface IFACE', 'where tcpdump captures, eth0 by default') { opts[:interface] = _1 }
         o.on('-r', '--read FILE', 'a pcap file, - for stdin, in place of tcpdump') { opts[:file] = _1 }
-        o.on('-f', '--filter EXPR', "tcpdump's filter, \"#{FILTER}\" by default") { opts[:filter] = _1 }
+        o.on('-f', '--filter EXPR', "tcpdump's filter, BFD's ports by default, tagged too") { opts[:filter] = _1 }
         o.on('-c', '--count N', Integer, 'stop after N packets') { opts[:count] = _1 }
       end.parse!(argv)
       out.sync = true
+      # On any with its own filter, only BFD is printed (FILTER_ANY).
+      only = opts[:filter].nil? && opts[:interface] == 'any'
+      opts[:filter] ||= filter(opts[:interface])
       io, pid = source(opts)
       reader = Pcap.new(io)
       link = Frame::LINKS.fetch(reader.link) { raise ArgumentError, "link type #{reader.link} is not supported" }
       out.puts JSON.generate(capture: { interface: opts[:file] ? nil : opts[:interface], file: opts[:file],
                                         link: link, filter: opts[:filter], unit: 'frame' })
-      reader.each.with_index(1) do |rec, seq|
+      seq = 0
+      reader.each do |rec|
+        frame = Frame.new(rec.data, link: link)
+        next if only && !frame.bfd?
+
+        seq += 1
         out.puts JSON.generate(packet: { seq: seq, time: rec.time.utc.iso8601(6), length: rec.length,
-                                         hex: rec.data.unpack1('H*') }.merge(Frame.new(rec.data, link: link).to_h))
+                                         hex: rec.data.unpack1('H*') }.merge(frame.to_h))
         break if opts[:count] && seq >= opts[:count]
       end
       0
@@ -80,14 +98,22 @@ module BFD
       end
     end
 
+    def filter(interface) = interface == 'any' ? FILTER_ANY : FILTER
+
+    # tcpdump's command. On any, Linux cooked v1 (link type 113): tcpdump
+    # 4.99.5 writes v2, 276, unless asked.
+    def tcpdump(opts)
+      link = opts[:interface] == 'any' ? %w[-y LINUX_SLL] : []
+      ['tcpdump', '-U', '-n', '-s', '0', *link, '-w', '-', '-i', opts[:interface], *opts[:filter].split]
+    end
+
     # The pcap stream: a file, stdin, or tcpdump on the interface.
     def source(opts)
       return [$stdin.binmode, nil] if opts[:file] == '-'
       return [File.open(opts[:file], 'rb'), nil] if opts[:file]
 
       r, w = IO.pipe
-      pid = Process.spawn('tcpdump', '-U', '-n', '-s', '0', '-w', '-', '-i', opts[:interface], *opts[:filter].split,
-                          out: w, err: File::NULL)
+      pid = Process.spawn(*tcpdump(opts), out: w, err: File::NULL)
       w.close
       [r, pid]
     rescue Errno::ENOENT
