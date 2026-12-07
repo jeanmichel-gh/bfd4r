@@ -127,6 +127,14 @@ class CaptureFrame_Test < Test::Unit::TestCase
     assert_equal %i[length_over_payload my_discr_zero], d[:errors].map { _1[/\A\w+/].to_sym }
   end
 
+  # On any the helper keeps what this says is BFD: cut short too.
+  def test_what_is_bfd
+    assert Capture::Frame.new(eth(0x0800) + ipv4(udp(3784, UP.encode))).bfd?
+    assert Capture::Frame.new(eth(0x0800) + ipv4(udp(3784, UP.encode[0, 10]))).bfd?
+    refute Capture::Frame.new(eth(0x0800) + ipv4(udp(53, UP.encode))).bfd?
+    refute Capture::Frame.new(eth(0x0806) + ("\x00" * 28).b).bfd?
+  end
+
   def test_a_bfd_packet_too_short
     octets = eth(0x0800) + ipv4(udp(3784, "\x20\x40".b))
     top, d = whole(octets)
@@ -171,5 +179,15 @@ class CaptureFrame_Test < Test::Unit::TestCase
     top, d = whole(octets)
     assert_capture_reads(octets, top)
     assert_equal 'padding', d[:fields].last[:name]
+  end
+  # A tag after the cooked header: tcpdump on any puts back the tag the
+  # kernel took off the frame, with protocol 0x8100 in the header.
+  def test_a_linux_cooked_capture_with_a_vlan_tag
+    octets = [4, 1, 6].pack('nnn') + ("\x00" * 8).b + [0x8100, 100, 0x0800].pack('nnn') + ipv4(udp(3784, UP.encode))
+    top, d = whole(octets, link: :sll)
+    assert_capture_reads(octets, top)
+    assert_equal [], d[:errors]
+    assert_equal 'VLAN 100', d[:fields][0][:children].find { _1[:name] == 'VLAN tag' }[:show]
+    assert_equal 48, d[:fields].last[:offset]
   end
 end
