@@ -104,6 +104,12 @@ docs/               building-objects.md, capture.md, daemon.md, sim.md, timing.m
   Section it cannot read as `Auth::Unknown`, and any octets after the
   section as its trailer. `encode` gives back what arrived, byte for
   byte.
+  - An object read alone, or copied, keeps every octet it is given,
+    past its own length too: a section keeps them in its password,
+    digest or data. A container hands each part only the octets its
+    length gives it: `Control` hands its Authentication Section its Auth
+    Len, and the rest is the trailer. The catalog test compares octets
+    every way in and inside the packet.
 - **Every class is built four ways:** from field values, a hash, its
   wire bytes or another instance. `encode` returns wire bytes,
   `to_hash` a hash that round trips through `new`, `to_s` tcpdump's

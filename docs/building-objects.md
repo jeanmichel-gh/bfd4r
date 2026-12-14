@@ -79,6 +79,15 @@ BFD::Auth.new(long.merge(auth_len: 19)).auth_len   # => 19
 
 A packet read from the wire keeps every bit and writes it back,
 octets after its Authentication Section included, as the trailer.
+A section read alone, or copied, keeps every octet it is given, past
+its Auth Len too, in its password, digest or data. In a packet it is
+handed only its Auth Len's octets.
+
+```ruby
+alone = BFD::Auth.new(BFD::Auth.new(type: :simple_password, key_id: 1, password: 'ab').encode + "\xff".b)
+alone.to_shex      # => "0105016162ff"
+alone.auth_len     # => 5
+```
 
 ## Packet captures
 
