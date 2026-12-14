@@ -159,6 +159,17 @@ class Control_Test < Test::Unit::TestCase
     assert_raise(ArgumentError) { Control.new(required_min_echo_rx: -1) }
   end
 
+  # A Length worked out must fit its octet, or encode raises; one given
+  # is sent as given. Before, it wrapped: 24 and a section of 232
+  # octets went out as Length 0.
+  def test_a_worked_out_length_past_its_field_raises
+    long = { type: 9, data: "\x11".b * 230 }
+    e = assert_raise(ArgumentError) { Control.new(auth: long).encode }
+    assert_match(/Length would be 256, past its field's 255/, e.message)
+    assert_equal 5, Control.new(length: 5, auth: long).encode.getbyte(3)
+    assert_equal 255, Control.new(auth: { type: 9, data: "\x11".b * 229 }).encode.getbyte(3)
+  end
+
   def test_an_unknown_name_or_key_is_refused
     assert_raise(ArgumentError) { Control.new(state: :upp) }
     assert_raise(ArgumentError) { Control.new(diag: :tired) }

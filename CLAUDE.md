@@ -97,6 +97,8 @@ docs/               building-objects.md, capture.md, daemon.md, sim.md, timing.m
   - A constructor may refuse only what it cannot represent at all, such
     as a Detect Mult above 255, since the alternative is silently
     sending another value.
+  - A length the codec works out must fit its field, or it raises.
+    An explicit `length:` or `auth_len:` is sent as given.
 - **Keep what you cannot read, and write it back.** A packet read from
   the wire keeps its Length and A bit as they came, an Authentication
   Section it cannot read as `Auth::Unknown`, and any octets after the

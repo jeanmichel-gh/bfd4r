@@ -68,6 +68,15 @@ bad.multipoint?   # => true
 BFD::Control.new(detect_mult: 256) rescue $!.class   # => ArgumentError
 ```
 
+A Length or Auth Len worked out must fit its octet, or `encode`
+raises: it never wraps. One given is sent as given, even when it lies.
+
+```ruby
+long = { type: :simple_password, key_id: 1, password: 'x' * 253 }
+BFD::Auth.new(long).encode rescue $!.message   # => "Auth Len would be 256, past its field's 255; give auth_len: to send another"
+BFD::Auth.new(long.merge(auth_len: 19)).auth_len   # => 19
+```
+
 A packet read from the wire keeps every bit and writes it back,
 octets after its Authentication Section included, as the trailer.
 
