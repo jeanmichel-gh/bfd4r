@@ -73,6 +73,13 @@ class Capture_Test < Test::Unit::TestCase
     status, lines = run_capture('--nope')
     assert_equal [1, 'invalid option: --nope'], [status, lines[0]['error']]
   end
+
+  # A missing file is its own error, not a missing tcpdump.
+  def test_a_missing_file_says_so
+    assert_equal [1, [{ 'error' => 'No such file or directory @ rb_sysopen - /nonexistent.pcap' }]],
+                 run_capture('-r', '/nonexistent.pcap')
+  end
+
   # BFD under VLAN 100 and under QinQ (outer 10, inner 200), and not.
   def frames
     up = Control.new(state: :up, my_discr: 7, your_discr: 9).encode
