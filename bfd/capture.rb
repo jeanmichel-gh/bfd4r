@@ -107,17 +107,21 @@ module BFD
       ['tcpdump', '-U', '-n', '-s', '0', *link, '-w', '-', '-i', opts[:interface], *opts[:filter].split]
     end
 
-    # The pcap stream: a file, stdin, or tcpdump on the interface.
+    # The pcap stream: a file, stdin, or tcpdump on the interface. Only
+    # the spawn's ENOENT is a missing tcpdump; a missing file says so.
     def source(opts)
       return [$stdin.binmode, nil] if opts[:file] == '-'
       return [File.open(opts[:file], 'rb'), nil] if opts[:file]
 
       r, w = IO.pipe
-      pid = Process.spawn(*tcpdump(opts), out: w, err: File::NULL)
-      w.close
+      begin
+        pid = Process.spawn(*tcpdump(opts), out: w, err: File::NULL)
+      rescue Errno::ENOENT
+        raise ArgumentError, 'tcpdump is not installed here'
+      ensure
+        w.close
+      end
       [r, pid]
-    rescue Errno::ENOENT
-      raise ArgumentError, 'tcpdump is not installed here'
     end
   end
 end
