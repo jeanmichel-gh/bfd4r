@@ -121,6 +121,14 @@ module BFD
         value
       end
 
+      # An Auth Len worked out must fit its octet (RFC 5880 4.1), or it
+      # raises: it never wraps. One given is sent as given.
+      def computed(value)
+        return value if value <= 0xff
+
+        raise ArgumentError, "Auth Len would be #{value}, past its field's 255; give auth_len: to send another"
+      end
+
       def check_keys(fields, keys)
         unknown = fields.keys - keys
         raise ArgumentError, "unknown #{self.class.name} field #{unknown.join(', ')}" unless unknown.empty?

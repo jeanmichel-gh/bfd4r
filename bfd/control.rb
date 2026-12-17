@@ -52,7 +52,8 @@ module BFD
   #
   # Length and the A bit are worked out unless given: Length is 24 plus
   # the Authentication Section, and A is set when there is one. Give
-  # either to make a packet that lies.
+  # either to make a packet that lies. A Length worked out past 255
+  # raises in encode, as an Auth Len does: it never wraps.
   #
   # A packet read from the wire keeps every bit, and encode gives back
   # the same octets: the Length and the A bit as they came, and any
@@ -116,9 +117,16 @@ module BFD
       @auth_present.nil? ? !@auth.nil? : @auth_present
     end
 
-    # The Length field as it goes out.
+    # The Length field as it goes out. One worked out must fit its octet
+    # (RFC 5880 4.1), or it raises: it never wraps. One given is sent as
+    # given.
     def length
-      @length || computed_length
+      return @length if @length
+
+      value = computed_length
+      return value if value <= 0xff
+
+      raise ArgumentError, "Length would be #{value}, past its field's 255; give length: to send another"
     end
 
     # The state and diagnostic as names, or the number when it has none.

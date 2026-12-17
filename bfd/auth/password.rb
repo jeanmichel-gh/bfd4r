@@ -55,7 +55,7 @@ module BFD
       end
 
       def auth_len
-        @auth_len || HEADER + @password.bytesize
+        @auth_len || computed(HEADER + @password.bytesize)
       end
 
       def encode

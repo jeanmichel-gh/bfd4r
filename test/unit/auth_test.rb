@@ -137,6 +137,20 @@ class Auth_Test < Test::Unit::TestCase
     assert_equal 43, Auth::Password.new(password: long).auth_len
   end
 
+  # An Auth Len worked out must fit its octet, or encode raises; one
+  # given is sent as given. Before, it wrapped: a password of 300 octets
+  # went out with Auth Len 47.
+  def test_a_worked_out_auth_len_past_its_field_raises
+    { simple_password: [:password, 3], keyed_md5: [:digest, 8], keyed_sha1: [:digest, 8], 9 => [:data, 2] }.each do |type, (field, header)|
+      long = { type: type, field => "\x11".b * (256 - header) }
+      e = assert_raise(ArgumentError, type.to_s) { Auth.new(long).encode }
+      assert_match(/Auth Len would be 256, past its field's 255/, e.message)
+      assert_equal 9, Auth.new(long.merge(auth_len: 9)).encode.getbyte(1), type.to_s
+      fits = { type: type, field => "\x11".b * (255 - header) }
+      assert_equal 255, Auth.new(fits).encode.getbyte(1), type.to_s
+    end
+  end
+
   def test_an_unknown_type_is_kept
     c = Control.new(wire('20440320' + '00' * 20 + '0904aabb' + 'cc'))
     assert_instance_of Auth::Unknown, c.auth
