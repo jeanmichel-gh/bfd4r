@@ -11,7 +11,7 @@
 # bfdd4r logs to $BFDD4R_LOG, /var/log/bfdd4r.log by default, and
 # answers on $BFD4R_SOCKET, @bfdd4r by default.
 #
-# This file is part of BFD4R, GPL 3 or later; see LICENSE.txt.
+# This file is part of BFD4R, BSD 2-Clause; see LICENSE.txt.
 
 if [ $# -eq 0 ]; then
   echo "usage: with-bfdd4r COMMAND [ARG...]" >&2

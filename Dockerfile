@@ -10,7 +10,7 @@
 # (routescope docs/design/bfd-clients.md); this one holds only the
 # library and tcpdump.
 #
-# This file is part of BFD4R, GPL 3 or later; see LICENSE.txt.
+# This file is part of BFD4R, BSD 2-Clause; see LICENSE.txt.
 
 ARG RUBY_VERSION=4.0
 FROM ruby:${RUBY_VERSION}-slim AS base
@@ -18,12 +18,12 @@ FROM ruby:${RUBY_VERSION}-slim AS base
 LABEL org.opencontainers.image.title="bfd4r-capture" \
       org.opencontainers.image.description="BFD packets captured and dissected, as JSON lines" \
       org.opencontainers.image.source="https://github.com/jeanmichel-gh/bfd4r" \
-      org.opencontainers.image.licenses="GPL-3.0-or-later"
+      org.opencontainers.image.licenses="BSD-2-Clause"
 
 WORKDIR /bfd4r
 COPY bfd/ bfd/
 COPY exe/ exe/
-COPY bfd4r.rb LICENSE.txt COPYING README.md ./
+COPY bfd4r.rb LICENSE.txt README.md ./
 ENV PATH=/bfd4r/exe:$PATH \
     RUBYLIB=/bfd4r \
     RUBYOPT=--disable-did_you_mean
