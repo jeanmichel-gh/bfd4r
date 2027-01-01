@@ -8,7 +8,7 @@ Gem::Specification.new do |s|
   s.description = 'A pure Ruby library to build, parse and send BFD (RFC 5880, 5881), ' \
                   'valid or not, for routing labs and protocol tests.'
   s.homepage = 'https://github.com/jeanmichel-gh/bfd4r'
-  s.license = 'GPL-3.0-or-later'
+  s.license = 'BSD-2-Clause'
   s.require_paths = ['.']
   s.bindir = 'exe'
   s.executables = %w[bfdd4r bfd4r-cli bfd4r-sim with-bfdd4r]
